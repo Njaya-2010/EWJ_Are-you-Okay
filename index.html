@@ -1150,6 +1150,118 @@ const PLACE_PATTERNS = [
 // Correct forms of BE
 const BE_FORMS = { i:'am', he:'is', she:'is', it:'is', we:'are', you:'are', they:'are', 'mr. long':'is', june:'is' };
 
+// ─── SPELL CHECKER ───────────────────────────────────────────────────────────
+// Maps every common misspelling → correct word
+const SPELL_MAP = {
+  // tired
+  'tierd':'tired','tird':'tired','tireed':'tired','tirede':'tired','tierd':'tired',
+  'tirred':'tired','tiread':'tired','treid':'tired','tird':'tired','tyred':'tired',
+  // happy
+  'hapy':'happy','hpapy':'happy','happpy':'happy','ahppy':'happy','hapyy':'happy',
+  'happi':'happy','hapey':'happy','happe':'happy','happ':'happy',
+  // unhappy
+  'unhapy':'unhappy','unhappi':'unhappy','unhappe':'unhappy','unhapey':'unhappy',
+  'unhapppy':'unhappy',
+  // busy
+  'buzy':'busy','bussy':'busy','bizzy':'busy','bizsy':'busy','busey':'busy',
+  // excited
+  'excitd':'excited','exited':'excited','excitted':'excited','exceted':'excited',
+  'exicited':'excited','exitced':'excited','excieted':'excited','ecxited':'excited',
+  'excitied':'excited','excied':'excited',
+  // nervous
+  'nervus':'nervous','nerves':'nervous','nervos':'nervous','nervious':'nervous',
+  'nervouse':'nervous','nervuos':'nervous','nrevous':'nervous',
+  // hungry
+  'hungery':'hungry','hungy':'hungry','hungrey':'hungry','hunrgy':'hungry',
+  'hungrry':'hungry','hungre':'hungry',
+  // ready
+  'redy':'ready','reday':'ready','readdy':'ready','raedy':'ready','readi':'ready',
+  'reddy':'ready','reedy':'ready',
+  // comfortable
+  'confortable':'comfortable','comfartable':'comfortable','comforable':'comfortable',
+  'comftable':'comfortable','comfortble':'comfortable','confortble':'comfortable',
+  // relaxed
+  'relexed':'relaxed','relaxd':'relaxed','relazed':'relaxed','relaksed':'relaxed',
+  'relaexd':'relaxed',
+  // okay / ok
+  'okei':'okay','okeh':'okay','okey':'okay',
+  // bored
+  'boerd':'bored','borred':'bored','board':'bored',
+  // scared
+  'scaired':'scared','scard':'scared','scarred':'scared','scered':'scared',
+  // angry
+  'angrey':'angry','angery':'angry','angrey':'angry','angrry':'angry',
+  // quiet
+  'queit':'quiet','qiuet':'quiet','quuiet':'quiet','queit':'quiet','quiett':'quiet',
+  // noisy
+  'noisy':'noisy','noissy':'noisy','noisy':'noisy','noizi':'noisy','noizey':'noisy',
+  // sick
+  'sik':'sick','sck':'sick','sicky':'sick',
+  // fine
+  'fien':'fine','fnie':'fine',
+  // great
+  'grate':'great','greet':'great','greate':'great',
+  // good
+  'goog':'good','goood':'good',
+  // early
+  'earley':'early','eraly':'early','earli':'early','erly':'early',
+  // late
+  'laet':'late','lait':'late','lte':'late',
+  // school
+  'scool':'school','shcool':'school','schol':'school','sckool':'school','scholl':'school',
+  // hospital
+  'hosptal':'hospital','hospitel':'hospital','hosiptal':'hospital','hospitale':'hospital',
+  // classroom
+  'classrom':'classroom','claasroom':'classroom','clasroom':'classroom',
+  // teacher
+  'techer':'teacher','teachar':'teacher','tecaher':'teacher','taecher':'teacher',
+  // market
+  'markt':'market','markiet':'market','merket':'market',
+  // office
+  'ofice':'office','offce':'office','ofise':'office','officce':'office',
+  // library
+  'libary':'library','libraray':'library','librery':'library','liabrary':'library',
+  // kitchen
+  'kicthen':'kitchen','kithen':'kitchen','kithcen':'kitchen','ktichen':'kitchen',
+  // bedroom
+  'bedrom':'bedroom','bedroon':'bedroom','bedromm':'bedroom',
+  // garden
+  'graden':'garden','gardn':'garden','gadern':'garden',
+  // restaurant
+  'resturant':'restaurant','restarant':'restaurant','restrant':'restaurant',
+  'resteraunt':'restaurant','restaruant':'restaurant',
+  // morning
+  'mornig':'morning','moring':'morning','mornnig':'morning',
+  // lesson
+  'leson':'lesson','lesoon':'lesson','leeson':'lesson',
+  // today
+  'todey':'today','toady':'today','tody':'today',
+  // because
+  'becuse':'because','becaus':'because','beacuse':'because','becaues':'because',
+  // very
+  'verry':'very','vey':'very','veyr':'very',
+  // little
+  'litle':'little','littel':'little','ltitle':'little','lttile':'little',
+  // am / is / are — common typos
+  'iam':'I am','ima':'I am'
+};
+
+// Run spell check on the raw answer — returns array of {found, correct}
+function runSpellCheck(text) {
+  const results = [];
+  const seen = new Set();
+  // Tokenize into words (letters and apostrophes only)
+  const words = text.match(/[a-zA-Z']+/g) || [];
+  words.forEach(w => {
+    const key = w.toLowerCase().replace(/'/g, '');
+    if (!seen.has(key) && SPELL_MAP[key]) {
+      seen.add(key);
+      results.push({ found: w, correct: SPELL_MAP[key] });
+    }
+  });
+  return results;
+}
+
 // Common error patterns → corrections
 const ERROR_RULES = [
   // "un happy" → "unhappy"
@@ -1210,6 +1322,9 @@ function getAIFeedback() {
     rule.rx.lastIndex = 0;
   });
 
+  // ── 1b. Spell check ───────────────────────────────────────────────────────
+  const spellErrors = runSpellCheck(answer);
+
   // ── 2. Detect correct structures ─────────────────────────────────────────
   const goodPhrases = [];
 
@@ -1235,7 +1350,7 @@ function getAIFeedback() {
   if (hasTwoSentences) score += 1;
   if (goodPhrases.length >= 1) score += 1;
   if (goodPhrases.length >= 2) score += 1;
-  if (errors.length === 0) score += 1;
+  if (errors.length === 0 && spellErrors.length === 0) score += 1;
   if (goodPhrases.length >= 3) score += 1;
   score = Math.min(score, 10);
 
@@ -1243,9 +1358,10 @@ function getAIFeedback() {
   let html = '';
 
   // General comment
-  if (errors.length === 0 && goodPhrases.length >= 2) {
+  const totalErrors = errors.length + spellErrors.length;
+  if (totalErrors === 0 && goodPhrases.length >= 2) {
     html += '<div style="margin-bottom:0.6rem">🌸 <strong>Tuyệt vời lắm June!</strong> Câu trả lời của bạn rất tốt! Bạn dùng tiếng Anh rất tự nhiên! 🎉</div>';
-  } else if (errors.length <= 1) {
+  } else if (totalErrors <= 1) {
     html += '<div style="margin-bottom:0.6rem">🌸 <strong>Cố gắng lắm June!</strong> Bạn đã viết được câu bằng tiếng Anh — rất dũng cảm! Hãy xem một vài điểm cần chú ý nhé.</div>';
   } else {
     html += '<div style="margin-bottom:0.6rem">🌸 <strong>Không sao cả, June!</strong> Học ngôn ngữ mới cần thời gian. Hãy xem các gợi ý bên dưới để cải thiện nhé! 💪</div>';
@@ -1258,16 +1374,28 @@ function getAIFeedback() {
     html += '<div style="margin-bottom:0.6rem"><span style="color:#e8607a;font-weight:700">📝 Lưu ý:</span> Hãy viết ít nhất 2 câu nhé! Ví dụ: <em>I am happy. I am at school.</em></div>';
   }
 
-  // Errors
+  // Spell errors
+  if (spellErrors.length > 0) {
+    html += '<div style="margin-bottom:0.6rem"><span style="color:#e8607a;font-weight:700">🔤 Lỗi chính tả:</span><br>';
+    spellErrors.forEach(e => {
+      html += '&nbsp;&nbsp;❌ <span style="color:#c94d68">SAI: <em>"' + e.found + '"</em></span> → <span style="color:#2d9e75">✓ ĐÚNG: <em>"' + e.correct + '"</em></span><br>';
+      html += '&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:var(--text-muted);font-size:0.82rem">Vì: Cách viết đúng là <strong>' + e.correct + '</strong>. Hãy chú ý nhé!</span><br>';
+    });
+    html += '</div>';
+  }
+
+  // Grammar errors
   if (errors.length > 0) {
-    html += '<div style="margin-bottom:0.6rem"><span style="color:#e8607a;font-weight:700">✏️ Cần sửa:</span><br>';
+    html += '<div style="margin-bottom:0.6rem"><span style="color:#e8607a;font-weight:700">✏️ Lỗi ngữ pháp:</span><br>';
     errors.forEach(e => {
       html += '&nbsp;&nbsp;❌ <span style="color:#c94d68">SAI: <em>' + e.wrong + '</em></span> → <span style="color:#2d9e75">✓ ĐÚNG: <em>' + e.right + '</em></span><br>';
       html += '&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:var(--text-muted);font-size:0.82rem">Vì: ' + e.note + '</span><br>';
     });
     html += '</div>';
-  } else if (goodPhrases.length > 0) {
-    html += '<div style="margin-bottom:0.6rem"><span style="color:#2d9e75;font-weight:700">✅ Không có lỗi ngữ pháp lớn!</span> Giỏi lắm!</div>';
+  }
+
+  if (totalErrors === 0 && goodPhrases.length > 0) {
+    html += '<div style="margin-bottom:0.6rem"><span style="color:#2d9e75;font-weight:700">✅ Không có lỗi chính tả hay ngữ pháp!</span> Xuất sắc! 🌟</div>';
   }
 
   // Model sentences
